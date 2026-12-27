@@ -1,8 +1,9 @@
+import { tr } from './lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { S, selected, setZoom, useStore } from './store'
-import { addPagesFrom, onAskPassword, openFiles, placeAt } from './lib/actions'
+import { addPagesFrom, onAskPassword, openFiles, placeAt, startJob } from './lib/actions'
 import { imageData } from './lib/importer'
-import { saveSession } from './lib/persist'
+import { saveDoc } from './lib/persist'
 import { cssFont } from './lib/text'
 import { uid } from './lib/geom'
 import type { Obj } from './types'
@@ -18,6 +19,7 @@ import { ExportDialog } from './components/ExportDialog'
 import { Commands } from './components/Commands'
 import { TapWheel } from './components/TapWheel'
 import { Dialog } from './components/Dialog'
+import { SettingsDialog } from './components/SettingsDialog'
 
 for (const bold of [false, true]) document.fonts.load(cssFont({ font: 'hand', size: 20, bold, italic: false }))
 
@@ -30,7 +32,7 @@ function onKey(e: KeyboardEvent) {
   const stop = () => e.preventDefault()
   if (mod && k === 'k') { stop(); return s.set({ dialog: s.dialog === 'commands' ? 'none' : 'commands' }) }
   if (s.dialog !== 'none' || document.querySelector('dialog[open]')) return
-  if (mod && k === 's') { stop(); return s.set({ dialog: 'export', editing: null }) }
+  if (mod && k === 's') { stop(); return startJob('save') }
   if (mod && k === 'f') { stop(); return s.set({ panel: 'find', sel: null }) }
   if (mod && (k === '=' || k === '+')) { stop(); return setZoom(s.zoom * 1.2) }
   if (mod && k === '-') { stop(); return setZoom(s.zoom / 1.2) }
@@ -70,19 +72,30 @@ function openWheelAtPointer() {
 }
 
 export default function App() {
-  const open = useStore((s) => s.doc.pages.length > 0), mat = useStore((s) => s.mat), doc = useStore((s) => s.doc), name = useStore((s) => s.name)
-  const dialog = useStore((s) => s.dialog), wheel = useStore((s) => s.wheel)
+  const open = useStore((s) => s.doc.pages.length > 0), doc = useStore((s) => s.doc), name = useStore((s) => s.name)
+  const dialog = useStore((s) => s.dialog), theme = useStore((s) => s.theme), language = useStore((s) => s.language), docId = useStore((s) => s.docId), wheel = useStore((s) => s.wheel)
   const [drag, setDrag] = useState(false)
 
-  useEffect(() => { document.documentElement.dataset.mat = mat; localStorage.setItem('1tap.mat', mat) }, [mat])
+  useEffect(() => {
+    const dark = matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const t = theme === 'system' ? (dark.matches ? 'dark' : 'light') : theme
+      document.documentElement.dataset.theme = t
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'dark' ? '#07070f' : '#f5f5fa')
+    }
+    localStorage.setItem('1tap.theme', theme)
+    apply()
+    dark.addEventListener('change', apply)
+    return () => dark.removeEventListener('change', apply)
+  }, [theme])
   useEffect(() => {
     if (!open) return
-    const t = setTimeout(() => saveSession(name, doc).catch((e) => {
+    const t = setTimeout(() => saveDoc(docId, name, doc).catch((e) => {
       console.warn(e)
-      if (!sessionStorage.getItem('1tap.nosave')) { sessionStorage.setItem('1tap.nosave', '1'); S().toast('This document can’t be kept between visits: the browser has no room for it. Export before you leave.', true) }
+      if (!sessionStorage.getItem('1tap.nosave')) { sessionStorage.setItem('1tap.nosave', '1'); S().toast(tr('This document can’t be kept between visits: the browser has no room for it. Export before you leave.'), true) }
     }), 1200)
     return () => clearTimeout(t)
-  }, [open, doc, name])
+  }, [open, docId, doc, name])
   useEffect(() => {
     const move = (e: PointerEvent) => { pointer = { x: e.clientX, y: e.clientY } }
     const paste = (e: ClipboardEvent) => {
@@ -98,7 +111,8 @@ export default function App() {
 
   const files = (e: React.DragEvent) => e.dataTransfer.types.includes('Files')
   return (
-    <div className="app" onDragOver={(e) => { if (files(e)) { e.preventDefault(); setDrag(true) } }}
+    // A new key redraws everything in the new language; the document lives in the store and is untouched.
+    <div key={language} className="app" onDragOver={(e) => { if (files(e)) { e.preventDefault(); setDrag(true) } }}
       onDragLeave={(e) => { if (!e.relatedTarget) setDrag(false) }}
       onDrop={(e) => {
         if (!files(e)) return
@@ -115,7 +129,8 @@ export default function App() {
         {dialog === 'commands' && <Commands />}
         {dialog === 'keys' && <Keys />}
       </> : <Landing />}
-      {drag && <div className="drop-veil"><p>{open ? 'Drop to add these pages' : 'Drop it on the mat'}</p></div>}
+      {dialog === 'settings' && <SettingsDialog />}
+      {drag && <div className="drop-veil"><p>{open ? tr('Drop to add these pages') : tr('Drop it to open')}</p></div>}
       <PasswordPrompt />
       <Busy />
       <Toasts />
@@ -133,7 +148,7 @@ async function pasteImage(f: File) {
 
 function Busy() {
   const busy = useStore((s) => s.busy)
-  return busy ? <div className="busy" role="status"><div className="busy-card"><span className="cutter" /><p>{busy}</p></div></div> : null
+  return busy ? <div className="busy" role="status"><div className="busy-card"><span className="ring" /><p>{busy}</p></div></div> : null
 }
 function Toasts() {
   const toasts = useStore((s) => s.toasts)
@@ -142,10 +157,10 @@ function Toasts() {
 
 function Keys() {
   return (
-    <Dialog title="Keyboard shortcuts" onClose={() => S().set({ dialog: 'none' })}>
+    <Dialog title={tr('Keyboard shortcuts')} onClose={() => S().set({ dialog: 'none' })}>
       <dl className="keys">
         {[...TOOLS.map((t) => [t.label, t.key]), ['Tap wheel', 'Q'], ['Find any action', 'Ctrl K'], ['Find text', 'Ctrl F'], ['Export', 'Ctrl S'], ['Undo', 'Ctrl Z'], ['Redo', 'Ctrl Shift Z'], ['Duplicate', 'Ctrl D'], ['Nudge', 'Arrows'], ['Zoom', 'Ctrl + / −']]
-          .map(([l, k]) => <div key={l}><dt>{l}</dt><dd><kbd>{k}</kbd></dd></div>)}
+          .map(([l, k]) => <div key={l}><dt>{tr(l)}</dt><dd><kbd>{tr(k)}</kbd></dd></div>)}
       </dl>
     </Dialog>
   )
@@ -158,11 +173,11 @@ function PasswordPrompt() {
   if (!ask) return null
   const finish = (p: string | null) => { setAsk(null); ask.done(p) }
   return (
-    <Dialog title="This PDF is locked" onClose={() => finish(null)}>
+    <Dialog title={tr('This PDF is locked')} onClose={() => finish(null)}>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); finish(input.current!.value) }}>
-        <label className="fld">Password for {ask.file}<input ref={input} type="password" autoComplete="off" autoFocus /></label>
-        {ask.retry && <p className="error">That password didn’t open it. Try again.</p>}
-        <div className="row end"><button type="button" className="btn" onClick={() => finish(null)}>Cancel</button><button className="btn primary">Unlock</button></div>
+        <label className="fld">{tr('Password for {file}', { file: ask.file })}<input ref={input} type="password" autoComplete="off" autoFocus /></label>
+        {ask.retry && <p className="error">{tr('That password didn’t open it. Try again.')}</p>}
+        <div className="row end"><button type="button" className="btn" onClick={() => finish(null)}>{tr('Cancel')}</button><button className="btn primary">{tr('Unlock')}</button></div>
       </form>
     </Dialog>
   )

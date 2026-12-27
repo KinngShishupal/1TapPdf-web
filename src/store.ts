@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Decor, Doc, FieldValue, FontKey, MarkKind, Obj, Page, Pt, ShapeKind, TickKind, Tool } from './types'
+import { language, tr, type Language } from './lib/i18n'
 import { noDecor } from './lib/decor'
 import { clamp, uid } from './lib/geom'
 import { refit } from './lib/text'
@@ -20,10 +21,13 @@ export type Prefs = {
   sign: { src: string; w: number; h: number } | null
 }
 export type Panel = 'none' | 'find' | 'decor'
-export type Mat = 'green' | 'blue' | 'rose' | 'night'
+export type Theme = 'system' | 'light' | 'dark'
+/** Which toolkit tile the export dialog is serving. */
+export type Job = 'save' | 'compress' | 'split' | 'convert'
 type Toast = { id: number; text: string; bad?: boolean }
 
 type State = {
+  docId: string
   name: string
   doc: Doc
   past: Doc[]
@@ -37,10 +41,12 @@ type State = {
   current: string | null
   picked: string[]
   panel: Panel
-  dialog: 'none' | 'sign' | 'export' | 'commands' | 'keys'
+  dialog: 'none' | 'sign' | 'export' | 'commands' | 'keys' | 'settings'
+  job: Job
   wheel: { x: number; y: number; page: string; at: Pt } | null
   strip: boolean
-  mat: Mat
+  theme: Theme
+  language: Language
   busy: string | null
   toasts: Toast[]
 
@@ -65,20 +71,20 @@ type State = {
   decor: (p: Partial<Decor>) => void
 }
 
-const readMat = () => (localStorage.getItem('1tap.mat') as Mat) || 'green'
+const readTheme = () => (localStorage.getItem('1tap.theme') as Theme) || 'system'
 let toastId = 0
 
 export const useStore = create<State>()((set, get) => ({
-  name: '', doc: emptyDoc(), past: [], future: [], tag: null,
+  docId: '', name: '', doc: emptyDoc(), past: [], future: [], tag: null,
   tool: 'select',
   prefs: {
-    text: { font: 'sans', size: 14, color: '#101614', bold: false, italic: false },
-    pen: { color: '#1746d1', width: 2 }, marker: { color: '#ffd60a', width: 14 },
-    mark: { kind: 'highlight', color: '#ffe14d' }, shape: { kind: 'rect', color: '#e5382a', width: 2, fill: null },
-    tick: { kind: 'check', color: '#101614' }, stamp: { label: 'APPROVED', color: '#178a4c' }, white: '#ffffff', image: null, sign: null,
+    text: { font: 'sans', size: 14, color: '#111827', bold: false, italic: false },
+    pen: { color: '#2563eb', width: 2 }, marker: { color: '#fde047', width: 14 },
+    mark: { kind: 'highlight', color: '#fde047' }, shape: { kind: 'rect', color: '#dc2626', width: 2, fill: null },
+    tick: { kind: 'check', color: '#111827' }, stamp: { label: 'APPROVED', color: '#059669' }, white: '#ffffff', image: null, sign: null,
   },
-  zoom: 1, sel: null, editing: null, current: null, picked: [], panel: 'none', dialog: 'none', wheel: null,
-  strip: window.innerWidth > 900, mat: readMat(), busy: null, toasts: [],
+  zoom: 1, sel: null, editing: null, current: null, picked: [], panel: 'none', dialog: 'none', job: 'save', wheel: null,
+  strip: window.innerWidth > 900, theme: readTheme(), language, busy: null, toasts: [],
 
   set,
   setTool: (tool) => set({ tool, sel: null, editing: null, wheel: null }),
@@ -129,7 +135,7 @@ export const useStore = create<State>()((set, get) => ({
   }),
   deletePages: (ids) => {
     const { doc, edit, toast } = get()
-    if (doc.pages.every((p) => ids.includes(p.id))) return toast('A document needs at least one page.', true)
+    if (doc.pages.every((p) => ids.includes(p.id))) return toast(tr('A document needs at least one page.'), true)
     edit((d) => ({ ...d, pages: d.pages.filter((p) => !ids.includes(p.id)) }))
     set({ sel: null, picked: [] })
   },

@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import {
   BlendMode, LineCapStyle, PDFArray, PDFBool, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFFont, PDFHexString, PDFName,
   PDFNumber, PDFOptionList, PDFPage, PDFRadioGroup, PDFRawStream, PDFRef, PDFStream, PDFString, PDFTextField, StandardFonts,
@@ -175,7 +176,7 @@ function addAnnotations(page: PDFPage, objs: Obj[], vt: number[]) {
     page.node.addAnnot(ctx.register(ctx.obj(
       o.type === 'link'
         ? { Type: 'Annot', Subtype: 'Link', Rect: rect, Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(encodeURI(decodeURI(o.url)).replace(/[()\\]/g, encodeURIComponent)) } }
-        : { Type: 'Annot', Subtype: 'Text', Rect: rect, Name: 'Comment', F: 4, C: [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255], Contents: PDFHexString.fromText(o.text), T: PDFHexString.fromText('1TapPdf') },
+        : { Type: 'Annot', Subtype: 'Text', Rect: rect, Name: tr('Comment'), F: 4, C: [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255], Contents: PDFHexString.fromText(o.text), T: PDFHexString.fromText('1TapPdf') },
     )))
   }
 }
@@ -203,7 +204,7 @@ async function fillForm(doc: PDFDocument, values: Record<string, FieldValue>, wa
       }
     } catch (e) {
       console.warn('Form field', name, e)
-      warnings.push(`The form field “${name}” could not be filled.`)
+      warnings.push(tr('The form field “{name}” could not be filled.', { name }))
     }
   }
   return odd
@@ -217,7 +218,7 @@ function flattenForm(doc: PDFDocument, warnings: string[]) {
     doc.getForm().flatten({ updateFieldAppearances: false })
   } catch (e) {
     console.warn(e)
-    warnings.push('Some form fields could not be flattened.')
+    warnings.push(tr('Some form fields could not be flattened.'))
   }
 }
 
@@ -256,7 +257,7 @@ export async function scrub(doc: PDFDocument) {
   await doc.flush()
   const ctx = doc.context, live = new Set(doc.getPages().map((p) => p.ref))
   for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
-    if (obj instanceof PDFDict && !(obj instanceof PDFStream) && !live.has(ref) && obj.get(PDFName.of('Type')) === PDFName.of('Page')) {
+    if (obj instanceof PDFDict && !(obj instanceof PDFStream) && !live.has(ref) && obj.get(PDFName.of(tr('Type'))) === PDFName.of('Page')) {
       ctx.assign(ref, ctx.obj({}))
     }
   }
@@ -273,7 +274,7 @@ export async function scrub(doc: PDFDocument) {
 }
 
 const jpeg = (c: HTMLCanvasElement, q: number) =>
-  new Promise<Uint8Array>((ok, no) => c.toBlob(async (b) => (b ? ok(new Uint8Array(await b.arrayBuffer())) : no(new Error('This page is too large to convert.'))), 'image/jpeg', q))
+  new Promise<Uint8Array>((ok, no) => c.toBlob(async (b) => (b ? ok(new Uint8Array(await b.arrayBuffer())) : no(new Error(tr('This page is too large to convert.')))), 'image/jpeg', q))
 
 /** Re-encode photos inside the file; text and vectors stay sharp. */
 async function shrinkImages(doc: PDFDocument) {
@@ -311,9 +312,9 @@ export async function buildPdf(doc: Doc, pages: Page[], opt: ExportOptions = {})
   let flatten = !!opt.flatten || redacted.length > 0 || opt.quality === 'smallest'
   if (!flatten && (await coversField(pages, objsOf))) {
     flatten = true
-    warnings.push('Something you added sits on top of a form field, so the form answers were locked to keep it visible.')
+    warnings.push(tr('Something you added sits on top of a form field, so the form answers were locked to keep it visible.'))
   }
-  say('Laying out pages')
+  say(tr('Laying out pages'))
 
   // The first file opened stays the base, so its bookmarks, metadata and live form survive.
   const base = pages.find((p) => p.src)?.src ?? null
@@ -346,7 +347,7 @@ export async function buildPdf(doc: Doc, pages: Page[], opt: ExportOptions = {})
   }
   // Attributes inherited from the old page tree must be written onto each page before it moves.
   for (const p of own) {
-    for (const k of ['Resources', 'MediaBox', 'CropBox', 'Rotate']) {
+    for (const k of ['Resources', 'MediaBox', 'CropBox', tr('Rotate')]) {
       const name = PDFName.of(k), v = p.node.getInheritableAttribute(name)
       if (v && !p.node.has(name)) p.node.set(name, v)
     }
@@ -366,7 +367,7 @@ export async function buildPdf(doc: Doc, pages: Page[], opt: ExportOptions = {})
 
   const kit = new Kit(out), placed = out.getPages()
   for (let i = 0; i < pages.length; i++) {
-    say(`Page ${i + 1} of ${pages.length}`)
+    say(tr('Page {n} of {total}', { n: i + 1, total: pages.length }))
     const p = pages[i], page = placed[i]
     const flat = flatten || p.src !== base
     const extra = p.src && flat ? await oddFieldObjects(p, odd.get(p.src) ?? [], valuesOf(p.src)) : []
@@ -389,7 +390,7 @@ export async function buildPdf(doc: Doc, pages: Page[], opt: ExportOptions = {})
     const small = opt.quality === 'smallest', canvas = document.createElement('canvas')
     for (const p of flatPages) {
       const i = pages.indexOf(p)
-      say(`${objsOf(p).some((o) => o.type === 'redact') ? 'Redacting' : 'Compressing'} page ${i + 1}`)
+      say(tr(objsOf(p).some((o) => o.type === 'redact') ? 'Redacting page {n}' : 'Compressing page {n}', { n: i + 1 }))
       const view = await shot.doc.getPage(i + 1)
       const k = Math.min(small ? 110 / 72 : 200 / 72, 5000 / Math.max(p.W, p.H))
       // Render as cropped, unrotated; sheet space starts at the crop corner.
@@ -418,15 +419,15 @@ export async function buildPdf(doc: Doc, pages: Page[], opt: ExportOptions = {})
     // Titles, bookmarks, tags and attachments can repeat the words that were just blacked out.
     for (const k of ['Outlines', 'StructTreeRoot', 'MarkInfo', 'Metadata', 'Names', 'AcroForm', 'PieceInfo', 'AF']) out.catalog.delete(PDFName.of(k))
     out.context.trailerInfo.Info = out.context.register(out.context.obj({}))
-    warnings.push('Redacted pages were turned into images, and bookmarks, tags and file details were removed.')
+    warnings.push(tr('Redacted pages were turned into images, and bookmarks, tags and file details were removed.'))
   } else if (used.size < own.length) out.catalog.delete(PDFName.of('StructTreeRoot'))
   if (opt.title) out.setTitle(opt.title)
   if (opt.author) out.setAuthor(opt.author)
   out.setModificationDate(new Date())
 
   await scrub(out)
-  if (opt.quality === 'balanced') { say('Compressing images'); await shrinkImages(out) }
-  say('Writing file')
+  if (opt.quality === 'balanced') { say(tr('Compressing images')); await shrinkImages(out) }
+  say(tr('Writing file'))
   if (opt.password) out.encrypt({ userPassword: opt.password, ownerPassword: opt.password })
   const bytes = await out.save({ useObjectStreams: true, updateFieldAppearances: false, addDefaultPage: false })
   return { bytes, warnings: [...new Set(warnings)] }
@@ -436,7 +437,7 @@ export async function buildPdf(doc: Doc, pages: Page[], opt: ExportOptions = {})
 export async function pageImages(bytes: Uint8Array, type: 'png' | 'jpg', dpi: number, onProgress: (s: string) => void) {
   const { doc } = await openPdf(bytes), out: Uint8Array[] = [], canvas = document.createElement('canvas')
   for (let i = 1; i <= doc.numPages; i++) {
-    onProgress(`Picture ${i} of ${doc.numPages}`)
+    onProgress(tr('Picture {n} of {total}', { n: i, total: doc.numPages }))
     const page = await doc.getPage(i), v = page.getViewport({ scale: 1 })
     await (await renderPage(page, canvas, Math.min(dpi / 72, 8000 / Math.max(v.width, v.height)))).promise
     out.push(type === 'jpg' ? await jpeg(canvas, 0.9) : await new Promise<Uint8Array>((ok) => canvas.toBlob(async (b) => ok(new Uint8Array(await b!.arrayBuffer())), 'image/png')))

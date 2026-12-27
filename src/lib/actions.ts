@@ -1,12 +1,13 @@
+import { tr, trn } from './i18n'
 import { strToU8, zipSync } from 'fflate'
-import type { ImageObj, MarkObj, Obj, Page, Pt, RedactObj, TextObj, Tool } from '../types'
-import { S, emptyDoc, useStore } from '../store'
+import type { Doc, ImageObj, MarkObj, Obj, Page, Pt, RedactObj, TextObj, Tool } from '../types'
+import { S, emptyDoc, useStore, type Job } from '../store'
 import { buildPdf, pageImages, pageText, type ExportOptions } from './export'
-import { faces, missingChars } from './faces'
+import { missingChars } from './faces'
 import { center, displaySize, rotate, uid } from './geom'
 import { Cancelled, blankPage, imageData, importFile, pagesOf, samplePdf } from './importer'
-import { clearSession, restoreSession } from './persist'
-import { charX, getLines, LINE_BASE, sampleColors, type Line } from './pdf'
+import { loadDoc, saveDoc } from './persist'
+import { charX, forgetSources, getLines, LINE_BASE, sampleColors, sources, type Line } from './pdf'
 import { LINE, baseline, refit } from './text'
 
 type PasswordAsk = { file: string; retry: boolean; done: (p: string | null) => void }
@@ -28,14 +29,14 @@ export const PDF_OR_IMAGE = 'application/pdf,.pdf,image/*'
 export async function busy<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
   useStore.setState({ busy: label })
   try { return await fn() } catch (e) {
-    if (!(e instanceof Cancelled)) { console.error(e); S().toast(e instanceof Error ? e.message : 'Something went wrong.', true) }
+    if (!(e instanceof Cancelled)) { console.error(e); S().toast(e instanceof Error ? e.message : tr('Something went wrong.'), true) }
   } finally { useStore.setState({ busy: null }) }
 }
 
 async function readAll(files: File[]) {
   const pages: Page[] = []
   for (const f of files) {
-    useStore.setState({ busy: `Opening ${f.name}` })
+    useStore.setState({ busy: tr('Opening {name}', { name: f.name }) })
     try {
       const { source, note } = await importFile(f, ask)
       pages.push(...(await pagesOf(source)))
@@ -47,36 +48,49 @@ async function readAll(files: File[]) {
   return pages
 }
 
-export const openFiles = (files: File[], tool: Tool = 'select') => files.length ? busy('Opening', async () => {
-  faces.clear()
+/** Keep the open document in this browser before leaving it. False when the person would rather stay. */
+async function keepOpenDoc() {
+  const { docId, name, doc } = S()
+  if (!doc.pages.length) return true
+  try { await saveDoc(docId, name, doc); return true } catch (e) {
+    console.warn(e)
+    return confirm(tr('This browser has no room to keep this document. Leave it anyway? Changes you haven’t exported will be lost.'))
+  }
+}
+const FRESH = { past: [], future: [], tag: null, sel: null, editing: null, picked: [], wheel: null, tool: 'select' as Tool, panel: 'none' as const, dialog: 'none' as const }
+const letGo = (next: Doc) => forgetSources(new Set(next.pages.flatMap((p) => p.src ?? [])))
+function show(docId: string, name: string, doc: Doc) {
+  useStore.setState({ ...FRESH, docId, name, doc, current: doc.pages[0].id, zoom: fitZoom(doc.pages[0]) })
+}
+
+export const openFiles = (files: File[], next: { tool?: Tool; job?: Job; name?: string } = {}) => files.length ? busy(tr('Opening'), async () => {
   const pages = await readAll(files)
-  if (!pages.length) return
-  useStore.setState({
-    name: files[0].name.replace(/\.[a-z0-9]+$/i, ''), doc: { ...emptyDoc(), pages }, past: [], future: [], tag: null,
-    sel: null, editing: null, picked: [], current: pages[0].id, tool: 'select', panel: 'none', zoom: fitZoom(pages[0]),
-  })
-  if (tool === 'sign') useStore.setState({ dialog: 'sign' })
-  else S().setTool(tool)
+  if (!pages.length || !(await keepOpenDoc())) return
+  letGo({ ...emptyDoc(), pages })
+  show(uid(), next.name ?? files[0].name.replace(/\.[a-z0-9]+$/i, ''), { ...emptyDoc(), pages })
+  if (next.tool === 'sign') useStore.setState({ dialog: 'sign' })
+  else if (next.tool) S().setTool(next.tool)
+  if (next.job) startJob(next.job)
 }) : Promise.resolve(undefined)
+export const startJob = (job: Job) => useStore.setState({ dialog: 'export', job, editing: null })
 
 export const openSample = async () => openFiles([await samplePdf()])
-export const openBlank = () => {
-  const p = blankPage()
-  useStore.setState({ name: 'Untitled', doc: { ...emptyDoc(), pages: [p] }, past: [], future: [], current: p.id, zoom: fitZoom(p), sel: null, picked: [] })
-  S().setTool('text')
-}
-export const resume = () => busy('Opening your last document', async () => {
-  const s = await restoreSession()
-  if (s) useStore.setState({ name: s.name, doc: s.doc, past: [], future: [], current: s.doc.pages[0].id, zoom: fitZoom(s.doc.pages[0]), sel: null, picked: [], tool: 'select' })
+export const openBlank = () => { letGo(emptyDoc()); show(uid(), tr('Untitled'), { ...emptyDoc(), pages: [blankPage()] }); S().setTool('text') }
+export const openSaved = (id: string) => busy(tr('Opening'), async () => {
+  const d = await loadDoc(id)
+  letGo(d.doc)
+  await d.restoreFonts() // before showing, or edited lines are drawn in the wrong font
+  show(d.id, d.name, d.doc)
 })
-export async function closeDoc() {
-  useStore.setState({ doc: emptyDoc(), past: [], future: [], sel: null, editing: null, picked: [], current: null, tool: 'select', panel: 'none', name: '' })
-}
-export const forget = () => clearSession()
+export const closeDoc = () => busy(tr('Saving'), async () => {
+  if (!(await keepOpenDoc())) return
+  useStore.setState({ ...FRESH, doc: emptyDoc(), docId: '', name: '', current: null })
+  forgetSources(new Set())
+})
 
-export const addPagesFrom = (files: File[], after = S().picked.at(-1) ?? S().current) => files.length ? busy('Adding pages', async () => {
+export const addPagesFrom = (files: File[], after = S().picked.at(-1) ?? S().current) => files.length ? busy(tr('Adding pages'), async () => {
   const pages = await readAll(files)
-  if (pages.length) { S().insertPages(pages, after); S().toast(`Added ${pages.length} ${pages.length === 1 ? 'page' : 'pages'}.`) }
+  if (pages.length) { S().insertPages(pages, after); S().toast(trn(pages.length, 'Added {n} page.', 'Added {n} pages.')) }
 }) : Promise.resolve(undefined)
 export const addBlank = (after = S().current) => {
   const like = S().doc.pages.find((p) => p.id === after)
@@ -87,7 +101,7 @@ export const addBlank = (after = S().current) => {
 export function fitZoom(p?: Page | null, whole = false) {
   if (!p) return 1
   const d = displaySize(p), narrow = window.innerWidth <= 760
-  const w = narrow ? window.innerWidth - 32 : window.innerWidth - (S().strip ? 148 : 0) - 132 - 272 - 94
+  const w = narrow ? window.innerWidth - 32 : window.innerWidth - (S().strip ? 148 : 0) - 148 - 276 - 94
   const byW = w / d.w
   return whole ? Math.min(byW, (window.innerHeight - 56 - 64) / d.h) : Math.max(0.3, Math.min(byW, 1.35))
 }
@@ -125,13 +139,13 @@ export function placeAt(tool: Tool, pageId: string, p: Pt) {
     const h = 40
     return drop(pageId, { ...at(page, p, Math.max(70, prefs.stamp.label.length * h * 0.38 + 22), h), type: 'stamp', ...prefs.stamp })
   }
-  if (tool === 'note') return drop(pageId, { ...at(page, p, 22, 22), type: 'note', text: '', color: '#ffd60a' })
+  if (tool === 'note') return drop(pageId, { ...at(page, p, 22, 22), type: 'note', text: '', color: '#fde047' })
 }
 
 export async function chooseImage() {
   const [f] = await pickFiles('image/*', false)
   if (!f) return
-  await busy('Reading picture', async () => {
+  await busy(tr('Reading picture'), async () => {
     const { url, w, h } = await imageData(f)
     S().setTool('image')
     S().pref('image', { src: url, w, h })
@@ -209,6 +223,7 @@ export function markHits(hits: Hit[], as: 'highlight' | 'redact') {
 
 // ---- output ----
 
+export const formatBytes = (n: number) => (n < 1024 ** 2 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
 export function download(bytes: Uint8Array, name: string, type: string) {
   const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }))
   const a = document.createElement('a')
@@ -216,7 +231,7 @@ export function download(bytes: Uint8Array, name: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 export type SaveAs = ExportOptions & { format: 'pdf' | 'png' | 'jpg' | 'txt'; pages: Page[]; split: number; name: string }
-export const exportDoc = (o: SaveAs) => busy('Preparing', async () => {
+export const exportDoc = (o: SaveAs) => busy(tr('Preparing'), async () => {
   const doc = S().doc, onProgress = (busy: string) => useStore.setState({ busy })
   const name = (o.name.trim() || 'document').replace(/[\\/:*?"<>|]/g, '-')
   const warnings = new Set<string>()
@@ -230,12 +245,17 @@ export const exportDoc = (o: SaveAs) => busy('Preparing', async () => {
     for (let i = 0; i < o.pages.length; i += o.split) zip[`${name} part ${i / o.split + 1}.pdf`] = await build(o.pages.slice(i, i + o.split))
     download(zipSync(zip, { level: 0 }), `${name}.zip`, 'application/zip')
   } else if (o.format === 'pdf') {
-    download(await build(o.pages), `${name}.pdf`, 'application/pdf')
+    const bytes = await build(o.pages)
+    download(bytes, `${name}.pdf`, 'application/pdf')
+    if (o.quality !== 'original') {
+      const before = [...new Set(o.pages.flatMap((p) => p.src ?? []))].reduce((n, id) => n + sources.get(id)!.bytes.length, 0)
+      if (before) S().toast(bytes.length < before ? tr('{before} became {after}.', { before: formatBytes(before), after: formatBytes(bytes.length) }) : tr('This file was already as small as it gets.'))
+    }
   } else {
     const pdf = await build(o.pages, { password: undefined, quality: 'original', flatten: true })
     if (o.format === 'txt') {
       const t = await pageText(pdf)
-      if (!t.trim()) throw new Error('There is no selectable text here. The pages are probably scans.')
+      if (!t.trim()) throw new Error(tr('There is no selectable text here. The pages are probably scans.'))
       download(strToU8(t), `${name}.txt`, 'text/plain')
     } else {
       const pics = await pageImages(pdf, o.format, 150, onProgress)
@@ -243,12 +263,12 @@ export const exportDoc = (o: SaveAs) => busy('Preparing', async () => {
       else download(zipSync(Object.fromEntries(pics.map((p, i) => [`${name} ${String(i + 1).padStart(3, '0')}.${o.format}`, p])), { level: 0 }), `${name}.zip`, 'application/zip')
     }
   }
-  S().toast('Saved to your downloads.')
+  S().toast(tr('Saved to your downloads.'))
   warnings.forEach((w) => S().toast(w))
   return true
 })
 
-export const printDoc = () => busy('Preparing to print', async () => {
+export const printDoc = () => busy(tr('Preparing to print'), async () => {
   const { bytes } = await buildPdf(S().doc, S().doc.pages, { flatten: true, onProgress: (busy) => useStore.setState({ busy }) })
   const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }))
   document.getElementById('print-frame')?.remove()

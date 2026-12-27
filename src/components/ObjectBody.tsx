@@ -1,5 +1,6 @@
+import { tr } from '../lib/i18n'
 import { memo } from 'react'
-import { MessageSquareText } from 'lucide-react'
+import { IoChatbubbleEllipses } from 'react-icons/io5'
 import type { Obj } from '../types'
 import { arrowHead, inkPath, scalePath, stampSize, tickPath } from '../lib/paths'
 import { FAMILY, LINE, baseline, familyOf, layout, lineX } from '../lib/text'
@@ -68,8 +69,8 @@ export const ObjectBody = memo(function ObjectBody({ o }: { o: Obj }) {
     }
     case 'white': return <div style={{ width: '100%', height: '100%', background: o.color }} />
     case 'redact': return <div className="redact" />
-    case 'link': return <div className="link-area" title={o.url || 'No address yet'} />
-    case 'note': return <div className="note-pin" style={{ background: o.color }} title={o.text}><MessageSquareText size="70%" strokeWidth={2} /></div>
+    case 'link': return <div className="link-area" title={o.url || tr('No address yet')} />
+    case 'note': return <div className="note-pin" style={{ background: o.color }} title={o.text}><IoChatbubbleEllipses size="70%" strokeWidth={2} /></div>
   }
 })
 

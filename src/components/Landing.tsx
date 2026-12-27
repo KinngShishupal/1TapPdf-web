@@ -1,52 +1,78 @@
-import { useEffect, useState } from 'react'
-import { FilePlus2, Files, Highlighter, ImagePlus, ScanEye, Signature, TextCursorInput, type LucideIcon } from 'lucide-react'
-import { PDF_OR_IMAGE, openBlank, openFiles, openSample, pickFiles, resume } from '../lib/actions'
-import { peekSession, type Session } from '../lib/persist'
-import type { Tool } from '../types'
+import { tr, pagesText, locale } from '../lib/i18n'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { IoDocumentOutline, IoFolderOpen, IoFolderOpenOutline, IoPencil, IoSettingsOutline, IoSparkles, IoTrashOutline } from 'react-icons/io5'
+import { S } from '../store'
+import { PDF_OR_IMAGE, formatBytes, openBlank, openFiles, openSample, openSaved, pickFiles } from '../lib/actions'
+import { listDocs, removeDoc, type Saved } from '../lib/persist'
+import { Badge, KIT, type KitKey } from './kit'
 
-const STARTS: { label: string; note: string; icon: LucideIcon; tool: Tool; accept?: string; find?: boolean }[] = [
-  { label: 'Edit text', note: 'Tap a line, type over it', icon: TextCursorInput, tool: 'edit' },
-  { label: 'Sign', note: 'Draw, type or scan it', icon: Signature, tool: 'sign' },
-  { label: 'Merge', note: 'Pick several files at once', icon: Files, tool: 'select' },
-  { label: 'Mark up', note: 'Highlight, draw, comment', icon: Highlighter, tool: 'mark' },
-  { label: 'Redact', note: 'Remove private details', icon: ScanEye, tool: 'redact' },
-  { label: 'Pictures to PDF', note: 'JPG, PNG, WebP', icon: ImagePlus, tool: 'select', accept: 'image/*' },
-]
+const START: Partial<Record<KitKey, () => Promise<unknown>>> = {
+  edit: async () => openFiles(await pickFiles(PDF_OR_IMAGE), { tool: 'edit' }),
+  sign: async () => openFiles(await pickFiles(PDF_OR_IMAGE), { tool: 'sign' }),
+  merge: async () => {
+    const files = await pickFiles(PDF_OR_IMAGE)
+    await openFiles(files, { name: 'Merged' })
+    if (files.length && S().doc.pages.length) {
+      S().set({ strip: true })
+      S().toast(files.length > 1 ? tr('Drag pages on the left to reorder them, then export.') : tr('Use “Add file” on the left to add the next PDF or photo.'))
+    }
+  },
+  compress: async () => openFiles(await pickFiles(PDF_OR_IMAGE, false), { job: 'compress' }),
+  convert: async () => openFiles(await pickFiles(PDF_OR_IMAGE), { job: 'convert' }),
+  split: async () => openFiles(await pickFiles(PDF_OR_IMAGE, false), { job: 'split' }),
+}
+const when = (t: number) => {
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5)
+  return days === 0 ? tr('Today') : days === 1 ? tr('Yesterday') : new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: days > 300 ? 'numeric' : undefined })
+}
 
 export function Landing() {
-  const [last, setLast] = useState<Session>()
-  useEffect(() => { peekSession().then(setLast) }, [])
-  const start = async (accept = PDF_OR_IMAGE, tool: Tool = 'select') => openFiles(await pickFiles(accept), tool)
+  const [docs, setDocs] = useState<Saved[]>([]), [ask, setAsk] = useState<string | null>(null)
+  useEffect(() => { listDocs().then(setDocs).catch(console.warn) }, [])
   return (
-    <main className="landing">
-      <div className="ruler top" aria-hidden>{Array.from({ length: 30 }, (_, i) => <span key={i}>{i}</span>)}</div>
-      <div className="ruler side" aria-hidden>{Array.from({ length: 20 }, (_, i) => <span key={i}>{i}</span>)}</div>
-      <header className="brand-row"><Logo /><button className="ghost" onClick={openBlank}><FilePlus2 /> Blank page</button></header>
-      <section className="hero">
-        <div className="pitch">
-          <h1>Put a PDF on the mat. Change anything.</h1>
-          <p>Edit, sign, fill, merge and redact. Your files are opened in this browser and never uploaded.</p>
+    <div className="home">
+      <header className="home-top">
+        <div className="brand"><img src="./logo-192.png" alt="" /><div><Wordmark as="h1" /><p>{tr('Every PDF tool, one tap away')}</p></div></div>
+        <div className="home-acts">
+          {docs.length > 0 && <a className="stat" href="#recent" onClick={(e) => { e.preventDefault(); document.getElementById('recent')?.scrollIntoView({ behavior: 'smooth' }) }}><IoFolderOpen /> {docs.length} · {formatBytes(docs.reduce((n, d) => n + d.size, 0))}</a>}
+          <button className="icon round" aria-label={tr('Settings')} title={tr('Settings')} onClick={() => S().set({ dialog: 'settings' })}><IoSettingsOutline /></button>
         </div>
-        <button className="drop-sheet" onClick={() => start()}>
-          <span className="cutline" />
-          <strong>Open a PDF</strong>
-          <span>or drop one anywhere on the mat</span>
-          <span className="fold" />
-        </button>
-      </section>
-      <nav className="offcuts" aria-label="Start with a task">
-        {STARTS.map((s) => (
-          <button key={s.label} onClick={() => start(s.accept, s.tool)}><s.icon /><strong>{s.label}</strong><span>{s.note}</span></button>
-        ))}
-      </nav>
-      <footer>
-        {last && last.pages > 0 && <button className="resume" onClick={resume}>Carry on with <b>{last.name}</b>, {last.pages} {last.pages === 1 ? 'page' : 'pages'}</button>}
-        <button className="ghost" onClick={openSample}>Try it on a sample agreement</button>
-      </footer>
-    </main>
+      </header>
+      <main className="home-body">
+                  <div className="open-hero">
+            <div className="stack-art" aria-hidden><i /><i /><i><b /><b /><b /><b /><em><IoPencil /></em></i></div>
+            <div className="open-text">
+              <h2>{tr('Edit any PDF')}</h2>
+              <p>{tr('Change text, mark up, crop and rearrange pages. Your original stays untouched.')}</p>
+              <button className="btn primary big" onClick={async () => openFiles(await pickFiles(PDF_OR_IMAGE))}><IoFolderOpenOutline /> {tr('Choose from device')}</button>
+              <p className="small-note wide-only">{tr('or drop a file anywhere on this page')}</p>
+            </div>
+          </div>
+        <h2 className="overline">{tr('Toolkit')}</h2>
+        <nav className="tiles" aria-label={tr('Toolkit')}>
+          {(Object.keys(START) as KitKey[]).map((k) => (
+            <button key={k} style={{ '--tone': KIT[k].colors[0] } as CSSProperties} onClick={START[k]}><Badge kit={k} size={46} /><span><strong>{tr(KIT[k].title)}</strong><small>{tr(KIT[k].tagline)}</small></span></button>
+          ))}
+        </nav>
+        <div className="overline-row" id="recent"><h2 className="overline">{tr('Recent')}</h2>
+          <div><button className="btn small" onClick={openBlank}><IoDocumentOutline /> {tr('Blank page')}</button><button className="btn small" onClick={openSample}><IoSparkles /> {tr('Try a sample')}</button></div>
+        </div>
+        {docs.length === 0 ? <div className="empty"><IoSparkles /><p>{tr('Your documents land here. Open a PDF or pick a tool to get started.')}</p></div> : (
+          <ul className="docs">{docs.map((d) => (
+            <li key={d.id}>
+              <button className="doc" onClick={() => openSaved(d.id)}>
+                {d.thumb ? <img src={d.thumb} alt="" /> : <Badge kit="edit" size={48} />}
+                <span><strong>{d.name || tr('Untitled')}</strong><small>{[pagesText(d.pages), d.size && formatBytes(d.size), when(d.savedAt)].filter(Boolean).join(' · ')}</small></span>
+              </button>
+              {ask === d.id ? <span className="ask"><button className="btn small" onClick={() => setAsk(null)}>{tr('Keep')}</button><button className="btn small danger" autoFocus onClick={async () => { setDocs(await removeDoc(d.id)); setAsk(null) }}>{tr('Delete')}</button></span>
+                : <button className="icon" aria-label={tr('Delete {name}', { name: d.name })} title={tr('Delete from this browser')} onClick={() => setAsk(d.id)}><IoTrashOutline /></button>}
+            </li>
+          ))}</ul>
+        )}
+        <p className="home-foot">{tr('Files stay in this browser. Nothing is uploaded.')}</p>
+      </main>
+    </div>
   )
 }
 
-export const Logo = () => (
-  <span className="logo"><svg viewBox="0 0 32 32" aria-hidden><path d="M6 3h13l7 7v19H6z" fill="#ffd60a" /><path d="M19 3v7h7z" fill="#101614" /><path d="M13 15.5l4-2.5v12" fill="none" stroke="#101614" strokeWidth="3.2" /></svg>1TapPdf</span>
-)
+export const Wordmark = ({ as: T = 'span' }: { as?: 'span' | 'h1' }) => <T className="wordmark">1Tap<span>PDF</span></T>

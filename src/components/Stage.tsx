@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { S, pinch, setZoom, useStore } from '../store'
@@ -58,7 +59,7 @@ export function Stage() {
       <div ref={ref} className="stage" onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('[data-page]')) S().set({ sel: null, editing: null, wheel: null }) }}>
         <div className="mat-sheet">{pages.map((p, i) => <PageView key={p.id} page={p} index={i} count={pages.length} />)}</div>
       </div>
-      {tool !== 'select' && <p className="hint">{toolInfo(tool).hint}<button onClick={() => S().setTool('select')}>Done</button></p>}
+      {tool !== 'select' && <p className="hint">{tr(toolInfo(tool).hint)}<button onClick={() => S().setTool('select')}>{tr('Done')}</button></p>}
     </div>
   )
 }

@@ -1,6 +1,6 @@
-# 1TapPdf
+# 1TapPDF for web
 
-A PDF editor that runs entirely in the browser. Files are never uploaded.
+The web version of the 1TapPDF mobile app (`DocKeeper`). It runs entirely in the browser. Files are never uploaded.
 
 ```
 npm install
@@ -22,7 +22,15 @@ npm run preview   # serve the build
 - **Every page**: numbers, header, footer, watermark
 - **Export** PDF (original, smaller, smallest, password), PNG, JPG or text; print
 - **Tap wheel**: right-click, long-press or press `Q` for eight tools at that exact spot
-- Undo/redo, autosave on this device, `Ctrl K` for every action, `?` for shortcuts, four mat colours
+- Undo/redo, `Ctrl K` for every action, `?` for shortcuts
+- **Toolkit** like the app: Edit, Sign, Merge, Compress, Convert, Split
+- **Recent**: documents are kept in this browser until deleted; System, Light and Dark themes; English and Hindi
+
+## Matching the app
+
+Colours, radii and type sizes at the top of `src/styles.css` mirror the app's `src/constants/theme.ts` and `src/components/ui.tsx`. Tool names, icons (Ionicons) and gradients in `src/components/kit.tsx` mirror its `src/lib/tools.ts`. Change both together.
+
+Camera scanning is left out on purpose: it belongs on the phone. Not in the web version yet: Word and Excel conversion, voice typing, and searching or renaming in the file list.
 
 ## Known limits
 
@@ -41,6 +49,8 @@ npm run preview   # serve the build
 | `src/lib/faces.ts` | Fonts taken from PDFs, reused for editing and export |
 | `src/lib/export.ts` | pdf-lib: writing the output, redaction, compression |
 | `src/lib/importer.ts` | Opening PDFs, pictures, locked and damaged files |
+| `src/lib/i18n.ts`, `src/locales/hi.ts` | Languages. Wrap new text in `tr('English text')` and add the Hindi |
+| `src/lib/persist.ts` | Recent documents, stored in IndexedDB |
 | `src/lib/actions.ts` | What buttons do: open, place, find, export |
 | `src/components/PageView.tsx` | Drawing, dragging and editing on a page |
 | `src/components/ObjectBody.tsx` | On-screen look of objects; keep in step with `drawObject` in `export.ts` |

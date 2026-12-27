@@ -1,5 +1,6 @@
+import { tr } from '../lib/i18n'
 import { useEffect, useRef, useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { IoTrashOutline } from 'react-icons/io5'
 import { S } from '../store'
 import { busy, pickFiles } from '../lib/actions'
 import { imageData } from '../lib/importer'
@@ -33,7 +34,7 @@ function trim(c: HTMLCanvasElement, paper = false): Sig | null {
 
 export function SignDialog() {
   const [mode, setMode] = useState<'draw' | 'type' | 'photo'>('draw'), [saved, setSaved] = useState(load)
-  const [color, setColor] = useState('#101614'), [name, setName] = useState(''), [face, setFace] = useState(FACES[0]), [photo, setPhoto] = useState<Sig | null>(null)
+  const [color, setColor] = useState('#111827'), [name, setName] = useState(''), [face, setFace] = useState(FACES[0]), [photo, setPhoto] = useState<Sig | null>(null)
   const [keep, setKeep] = useState(true)
   const pad = useRef<HTMLCanvasElement>(null), strokes = useRef<{ x: number; y: number }[][]>([]), [inked, setInked] = useState(false)
 
@@ -65,7 +66,7 @@ export function SignDialog() {
   const use = (s: Sig, store = false) => {
     if (store) {
       const next = [s, ...saved].slice(0, 6)
-      try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { S().toast('No room to keep this signature for next time.', true) }
+      try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { S().toast(tr('No room to keep this signature for next time.'), true) }
     }
     S().setTool('sign')
     S().pref('sign', s)
@@ -86,40 +87,40 @@ export function SignDialog() {
   const fromPhoto = async () => {
     const [f] = await pickFiles('image/*', false)
     if (!f) return
-    await busy('Lifting the ink off the paper', async () => {
+    await busy(tr('Lifting the ink off the paper'), async () => {
       const { url, w, h } = await imageData(f, 1400), i = new Image()
       i.src = url; await i.decode()
       const c = document.createElement('canvas')
       c.width = w; c.height = h; c.getContext('2d')!.drawImage(i, 0, 0)
       const s = trim(c, true)
-      if (!s) throw new Error('No dark ink found in that picture.')
+      if (!s) throw new Error(tr('No dark ink found in that picture.'))
       setPhoto(s)
     })
   }
   const ready = mode === 'draw' ? inked : mode === 'type' ? !!name.trim() : !!photo
   return (
-    <Dialog title="Your signature" wide onClose={() => S().set({ dialog: 'none', ...(S().prefs.sign ? {} : { tool: 'select' }) })}>
+    <Dialog title={tr('Sign PDF')} note={tr('Draw once, sign anything')} kit="sign" wide onClose={() => S().set({ dialog: 'none', ...(S().prefs.sign ? {} : { tool: 'select' }) })}>
       <div className="stack">
         {saved.length > 0 && <div className="saved">{saved.map((s, i) => (
-          <div key={i}><button aria-label={`Use saved signature ${i + 1}`} onClick={() => use(s)}><img src={s.src} alt="" /></button>
-            <button className="icon" aria-label={`Forget saved signature ${i + 1}`} onClick={() => { const n = saved.filter((_, j) => j !== i); setSaved(n); localStorage.setItem(KEY, JSON.stringify(n)) }}><Trash2 /></button></div>
+          <div key={i}><button aria-label={tr('Use saved signature {n}', { n: i + 1 })} onClick={() => use(s)}><img src={s.src} alt="" /></button>
+            <button className="icon" aria-label={tr('Forget saved signature {n}', { n: i + 1 })} onClick={() => { const n = saved.filter((_, j) => j !== i); setSaved(n); localStorage.setItem(KEY, JSON.stringify(n)) }}><IoTrashOutline /></button></div>
         ))}</div>}
-        <Pick label="Method" value={mode} onChange={setMode} options={[['draw', 'Draw'], ['type', 'Type'], ['photo', 'From a photo']]} />
+        <Pick label={tr('Method')} value={mode} onChange={setMode} options={[['draw', tr('Draw')], ['type', tr('Type')], ['photo', tr('From a photo')]]} />
         {mode === 'draw' && <div className="pad">
-          <canvas ref={pad} width={1200} height={440} aria-label="Draw your signature here"
+          <canvas ref={pad} width={1200} height={440} aria-label={tr('Draw your signature here')}
             onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); strokes.current.push([at(e)]); setInked(true); paint() }}
             onPointerMove={(e) => { if (e.buttons && strokes.current.length) { strokes.current.at(-1)!.push(at(e)); paint() } }} />
-          {inked ? <button className="btn small" onClick={() => { strokes.current = []; setInked(false); paint() }}>Clear</button> : <span>Sign here</span>}
+          {inked ? <button className="btn small" onClick={() => { strokes.current = []; setInked(false); paint() }}>{tr('Clear')}</button> : <span>{tr('Sign here')}</span>}
         </div>}
         {mode === 'type' && <>
-          <label className="fld">Your name<input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <div className="faces">{FACES.map((f) => <button key={f} aria-pressed={face === f} style={{ fontFamily: `${f}, cursive`, color }} onClick={() => setFace(f)}>{name || 'Your name'}</button>)}</div>
+          <label className="fld">{tr('Your name')}<input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <div className="faces">{FACES.map((f) => <button key={f} aria-pressed={face === f} style={{ fontFamily: `${f}, cursive`, color }} onClick={() => setFace(f)}>{name || tr('Your name')}</button>)}</div>
         </>}
-        {mode === 'photo' && <div className="pad photo">{photo && <img src={photo.src} alt="Your signature" />}<button className="btn" onClick={fromPhoto}>{photo ? 'Choose another photo' : 'Choose a photo'}</button>{!photo && <span className="tip">Dark ink on white paper works best. The paper is made see-through.</span>}</div>}
-        {mode !== 'photo' && <Colors value={color} list={['#101614', '#1746d1', '#0b2a7a']} onChange={(c) => c && setColor(c)} />}
+        {mode === 'photo' && <div className="pad photo">{photo && <img src={photo.src} alt={tr('Your signature')} />}<button className="btn" onClick={fromPhoto}>{photo ? tr('Choose another photo') : tr('Choose a photo')}</button>{!photo && <span className="tip">{tr('Dark ink on white paper works best. The paper is made see-through.')}</span>}</div>}
+        {mode !== 'photo' && <Colors value={color} list={['#111827', '#1d4ed8', '#b91c1c', '#047857']} onChange={(c) => c && setColor(c)} />}
         <div className="row end">
-          <label className="check grow"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep on this device</label>
-          <button className="btn primary" disabled={!ready} onClick={done}>Use signature</button>
+          <label className="check grow"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> {tr('Keep on this device')}</label>
+          <button className="btn primary" disabled={!ready} onClick={done}>{tr('Use signature')}</button>
         </div>
       </div>
     </Dialog>

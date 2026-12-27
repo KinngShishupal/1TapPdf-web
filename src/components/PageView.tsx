@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Box, CoverObj, InkObj, LinkObj, MarkObj, Obj, Page, Pt, RedactObj, ShapeObj, TextObj } from '../types'
 import { S, pinch, useStore } from '../store'
@@ -226,7 +227,7 @@ export const PageView = memo(function PageView({ page, index, count }: { page: P
             {draft && <div className="obj" style={objStyle(draft)}><ObjectBody o={draft} /></div>}
             <div className="decor"><Objects list={decorList} /></div>
             {tool === 'edit' && lines?.filter((l) => !covered.some((c) => Math.abs(c.x + 1 - l.x) < 1 && Math.abs(c.y + 0.5 - l.y) < 1)).map((l, i) => (
-              <button key={i} className="line-hit" aria-label={`Edit “${l.text}”`} style={{ left: l.x - 2, top: l.y, width: l.w + 4, height: l.h, transform: `rotate(${l.rot}deg)` }}
+              <button key={i} className="line-hit" aria-label={tr('Edit “{text}”', { text: l.text })} style={{ left: l.x - 2, top: l.y, width: l.w + 4, height: l.h, transform: `rotate(${l.rot}deg)` }}
                 onPointerDown={(e) => e.stopPropagation()} onClick={() => replaceLine(page.id, l)} />
             ))}
           </div>
@@ -237,7 +238,7 @@ export const PageView = memo(function PageView({ page, index, count }: { page: P
           {sel && <Selection o={sel} page={page.id} editing={editing === sel.id} onResize={startResize} onRotate={startRotate} />}
         </div>
       </div>
-      {tool === 'edit' && lines?.length === 0 && <p className="page-msg">No editable text on this page. It may be a scan: use Cover up and Add text instead.</p>}
+      {tool === 'edit' && lines?.length === 0 && <p className="page-msg">{tr('No editable text on this page. It may be a scan: use Whiteout and Add text instead.')}</p>}
     </div>
   )
 })
@@ -258,7 +259,7 @@ function Selection({ o, page, editing, onResize, onRotate }: {
           <span key={`${x}${y}`} className={`handle${x && y ? '' : ' side'}`} onPointerDown={(e) => onResize(e, o, x, y)}
             style={{ left: `${(x + 1) * 50}%`, top: `${(y + 1) * 50}%`, cursor: x && y ? (x === y ? 'nwse-resize' : 'nesw-resize') : x ? 'ew-resize' : 'ns-resize' }} />
         ))}
-        {o.type !== 'link' && <span className="handle turn" title="Turn (Shift for 15° steps)" onPointerDown={(e) => onRotate(e, o)} />}
+        {o.type !== 'link' && <span className="handle turn" title={tr('Turn (Shift for 15° steps)')} onPointerDown={(e) => onRotate(e, o)} />}
       </>}
     </div>
   )
@@ -273,7 +274,7 @@ function TextEditor({ o, page }: { o: TextObj; page: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return (
-    <textarea ref={ref} className="text-editor" aria-label="Text" spellCheck={false} value={o.text} wrap={o.auto ? 'off' : 'soft'}
+    <textarea ref={ref} className="text-editor" aria-label={tr('Text')} spellCheck={false} value={o.text} wrap={o.auto ? 'off' : 'soft'}
       onPointerDown={(e) => e.stopPropagation()}
       onChange={(e) => S().patch(page, o.id, { text: e.target.value }, `type:${o.id}`)}
       onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') e.currentTarget.blur() }}

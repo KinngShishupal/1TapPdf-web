@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { Component, type ReactNode } from 'react'
 
 export class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -7,9 +8,9 @@ export class Guard extends Component<{ children: ReactNode }, { failed: boolean 
     if (!this.state.failed) return this.props.children
     return (
       <main className="crash">
-        <h1>The editor stopped working.</h1>
-        <p>Your document was saved on this device a moment ago. Reload, then choose “Carry on”.</p>
-        <button className="btn primary" onClick={() => location.reload()}>Reload</button>
+        <h1>{tr('The editor stopped working.')}</h1>
+        <p>{tr('Your document was saved on this device a moment ago. Reload, then open it from Recent.')}</p>
+        <button className="btn primary" onClick={() => location.reload()}>{tr('Reload')}</button>
       </main>
     )
   }

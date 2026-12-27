@@ -3,7 +3,7 @@ import { center, displaySize, rotate, visible } from './geom'
 import { LINE, refit } from './text'
 
 export const noDecor: Decor = {
-  watermark: { text: '', color: '#e5382a', opacity: 0.18, size: 72, angle: -35 },
+  watermark: { text: '', color: '#dc2626', opacity: 0.18, size: 72, angle: -35 },
   numbers: { on: false, format: 'n', pos: 'bc', start: 1 },
   header: '', footer: '',
 }

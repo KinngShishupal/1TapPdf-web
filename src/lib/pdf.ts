@@ -2,7 +2,7 @@ import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import type { Box, FontKey } from '../types'
-import { cleanName, registerFace } from './faces'
+import { cleanName, faces, registerFace } from './faces'
 import { mapRect, mul, rotate } from './geom'
 import { measure } from './text'
 
@@ -55,8 +55,10 @@ export type Line = Box & {
   segs: { at: number; str: string; x: number; w: number }[]
 }
 
+const caches: Map<string, unknown>[] = []
 const memo = <T,>(fn: (src: string, idx: number) => Promise<T>) => {
   const cache = new Map<string, Promise<T>>()
+  caches.push(cache)
   return (src: string, idx: number) => {
     const k = `${src}:${idx}`
     if (!cache.has(k)) cache.set(k, fn(src, idx))
@@ -195,4 +197,16 @@ export async function sampleColors(src: string, idx: number, box: Box) {
   }
   const hex = (c: number[]) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('')
   return { bg: hex(bg), ink: hex(ink) }
+}
+
+/** Let go of the previous document's files, fonts and cached text. */
+export function forgetSources(keep: Set<string>) {
+  faces.clear()
+  caches.forEach((c) => c.clear())
+  for (const [id, s] of sources) {
+    if (keep.has(id)) continue
+    sources.delete(id)
+    // Its last page drawings are still being cancelled.
+    setTimeout(() => s.doc.loadingTask.destroy().catch(() => {}), 2000)
+  }
 }

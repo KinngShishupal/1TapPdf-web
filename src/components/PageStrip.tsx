@@ -1,5 +1,6 @@
+import { tr, pagesText } from '../lib/i18n'
 import { memo, useRef, useState } from 'react'
-import { CopyPlus, FileInput, FilePlus2, RotateCw, Trash2 } from 'lucide-react'
+import { IoAddCircleOutline, IoDocumentOutline, IoCopyOutline, IoRefreshOutline, IoTrashOutline } from 'react-icons/io5'
 import type { Page } from '../types'
 import { S, useStore } from '../store'
 import { displaySize, visible } from '../lib/geom'
@@ -41,13 +42,13 @@ export function PageStrip() {
     })
     drag.current = []
   }
-  const label = picked.length > 1 ? `${picked.length} pages` : 'page'
+  const label = (action: string) => tr(action) + (picked.length > 1 ? ` · ${pagesText(picked.length)}` : '')
   return (
-    <aside className="strip" aria-label="Pages">
+    <aside className="strip" aria-label={tr('Pages')}>
       <div className="strip-tools">
-        <button className="icon" aria-label={`Turn ${label}`} title={`Turn ${label}`} onClick={() => S().rotatePages(target, 90)}><RotateCw /></button>
-        <button className="icon" aria-label={`Duplicate ${label}`} title={`Duplicate ${label}`} onClick={() => S().duplicatePages(target)}><CopyPlus /></button>
-        <button className="icon" aria-label={`Delete ${label}`} title={`Delete ${label}`} onClick={() => S().deletePages(target)}><Trash2 /></button>
+        <button className="icon" aria-label={label('Rotate')} title={label('Rotate')} onClick={() => S().rotatePages(target, 90)}><IoRefreshOutline /></button>
+        <button className="icon" aria-label={label('Duplicate')} title={label('Duplicate')} onClick={() => S().duplicatePages(target)}><IoCopyOutline /></button>
+        <button className="icon" aria-label={label('Delete')} title={label('Delete')} onClick={() => S().deletePages(target)}><IoTrashOutline /></button>
       </div>
       <ol onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null) }}>
         {pages.map((p, i) => (
@@ -61,7 +62,7 @@ export function PageStrip() {
               setOver(e.clientY > r.top + r.height / 2 ? i + 1 : i)
             }}
             onDrop={(e) => { if (drag.current.length) { e.preventDefault(); drop(over ?? i) } }}>
-            <button aria-current={current === p.id} aria-pressed={picked.includes(p.id)} aria-label={`Page ${i + 1}`} onClick={(e) => click(e, i)}
+            <button aria-current={current === p.id} aria-pressed={picked.includes(p.id)} aria-label={tr('Page {n}', { n: i + 1 })} onClick={(e) => click(e, i)}
               onKeyDown={(e) => {
                 const d = e.altKey && e.key === 'ArrowUp' ? -1 : e.altKey && e.key === 'ArrowDown' ? 1 : 0
                 if (!d || i + d < 0 || i + d >= pages.length) return
@@ -71,8 +72,8 @@ export function PageStrip() {
         ))}
       </ol>
       <div className="strip-tools bottom">
-        <button className="btn" onClick={async () => addPagesFrom(await pickFiles(PDF_OR_IMAGE))}><FileInput /> Add file</button>
-        <button className="icon" aria-label="Add blank page" title="Add blank page" onClick={() => addBlank()}><FilePlus2 /></button>
+        <button className="btn" onClick={async () => addPagesFrom(await pickFiles(PDF_OR_IMAGE))}><IoDocumentOutline /> {tr('Add file')}</button>
+        <button className="icon" aria-label={tr('Add blank page')} title={tr('Add blank page')} onClick={() => addBlank()}><IoAddCircleOutline /></button>
       </div>
     </aside>
   )

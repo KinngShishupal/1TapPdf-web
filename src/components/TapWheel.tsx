@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { useEffect, useRef } from 'react'
 import { S, useStore } from '../store'
 import { placeAt } from '../lib/actions'
@@ -21,7 +22,7 @@ export function TapWheel() {
   }
   return (
     <div className="wheel-veil" onPointerDown={() => S().set({ wheel: null })} onContextMenu={(e) => { e.preventDefault(); S().set({ wheel: null }) }}>
-      <div ref={ref} className="wheel" role="menu" aria-label="Tools at this spot" onPointerDown={(e) => e.stopPropagation()}
+      <div ref={ref} className="wheel" role="menu" aria-label={tr('Tools at this spot')} onPointerDown={(e) => e.stopPropagation()}
         style={{ left: clamp(w.x, R + 8, innerWidth - R - 8), top: clamp(w.y, R + 8, innerHeight - R - 8) }}
         onKeyDown={(e) => {
           const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
@@ -38,7 +39,7 @@ export function TapWheel() {
         </svg>
         {ITEMS.map((t, i) => {
           const { icon: Icon, label } = toolInfo(t), a = ((i * 45 - 90) * Math.PI) / 180
-          return <button key={t} role="menuitem" style={{ left: R + Math.cos(a) * 80, top: R + Math.sin(a) * 80 }} onClick={() => pick(t)}><Icon />{label}</button>
+          return <button key={t} role="menuitem" style={{ left: R + Math.cos(a) * 80, top: R + Math.sin(a) * 80 }} onClick={() => pick(t)}><Icon />{tr(label)}</button>
         })}
         <i className="wheel-dot" />
       </div>

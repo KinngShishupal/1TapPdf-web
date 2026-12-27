@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { EncryptedPDFError, PDFDocument, StandardFonts, rgb } from '@cantoo/pdf-lib'
 import type { Page } from '../types'
 import { scrub } from './export'
@@ -41,7 +42,7 @@ async function rebuildAsImages(bytes: Uint8Array, password: string | null) {
 
 export async function imageData(file: Blob, max = 2400) {
   let bmp: ImageBitmap
-  try { bmp = await createImageBitmap(file) } catch { throw new Error('This picture format can’t be opened here. Try a PNG or JPG.') }
+  try { bmp = await createImageBitmap(file) } catch { throw new Error(tr('This picture format can’t be opened here. Try a PNG or JPG.')) }
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas')
   c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k))
   c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
@@ -71,7 +72,7 @@ export async function importFile(file: File, ask: AskPassword): Promise<{ source
     await o.doc.loadingTask.destroy()
   } catch (e) {
     if (e instanceof Cancelled) throw e
-    throw new Error(`“${file.name}” isn’t a PDF or picture we can read.`)
+    throw new Error(tr('“{name}” isn’t a PDF or picture we can read.', { name: file.name }))
   }
   let note: string | undefined
   try {
@@ -83,14 +84,14 @@ export async function importFile(file: File, ask: AskPassword): Promise<{ source
       // Also drops the old cross-reference table, which would still mark the file as encrypted.
       await scrub(d)
       bytes = new Uint8Array(await d.save({ updateFieldAppearances: false }))
-      note = password ? 'Unlocked. Set a password again when you export if you still need one.' : undefined
+      note = password ? tr('Unlocked. Set a password again when you export if you still need one.') : undefined
     }
     return { source: await addSource(file.name, bytes), note }
   } catch (e) {
     console.warn('Falling back to page images', e)
     return {
       source: await addSource(file.name, new Uint8Array(await rebuildAsImages(new Uint8Array(await file.arrayBuffer()), password))),
-      note: `“${file.name}” is damaged or unusual, so its pages were opened as pictures. You can still mark them up.`,
+      note: tr('“{name}” is damaged or unusual, so its pages were opened as pictures. You can still mark them up.', { name: file.name }),
     }
   }
 }
@@ -100,11 +101,11 @@ export async function samplePdf() {
   const d = await PDFDocument.create()
   d.setTitle('Studio rental agreement')
   const f = await d.embedFont(StandardFonts.Helvetica), b = await d.embedFont(StandardFonts.HelveticaBold), t = await d.embedFont(StandardFonts.TimesRoman)
-  const ink = rgb(0.08, 0.12, 0.11), soft = rgb(0.4, 0.45, 0.43)
+  const ink = rgb(0.067, 0.094, 0.153), soft = rgb(0.33, 0.33, 0.44)
   const p = d.addPage([595, 842])
-  p.drawRectangle({ x: 0, y: 742, width: 595, height: 100, color: rgb(0.11, 0.33, 0.27) })
+  p.drawRectangle({ x: 0, y: 742, width: 595, height: 100, color: rgb(0.486, 0.302, 0.922) })
   p.drawText('Studio rental agreement', { x: 48, y: 785, size: 26, font: b, color: rgb(1, 1, 1) })
-  p.drawText('Northlight Studios, Unit 4', { x: 48, y: 763, size: 11, font: f, color: rgb(0.8, 0.9, 0.86) })
+  p.drawText('Northlight Studios, Unit 4', { x: 48, y: 763, size: 11, font: f, color: rgb(0.93, 0.9, 1) })
   const body = [
     'This agreement covers the rental of the studio for one day, from 9:00 to 18:00.',
     'The booking fee is $240 and is due seven days before the rental date.',
@@ -115,7 +116,7 @@ export async function samplePdf() {
   const form = d.getForm()
   const row = (label: string, y: number) => p.drawText(label, { x: 48, y, size: 10, font: b, color: soft })
   row('Full name', 588); row('Rental date', 538); row('Notes', 488); row('Extras', 394)
-  const box = { borderColor: rgb(0.6, 0.68, 0.65), borderWidth: 1, backgroundColor: rgb(0.96, 0.98, 0.97), font: f }
+  const box = { borderColor: rgb(0.7, 0.68, 0.82), borderWidth: 1, backgroundColor: rgb(0.97, 0.97, 0.99), font: f }
   const name = form.createTextField('name'); name.addToPage(p, { x: 48, y: 558, width: 300, height: 24, ...box }); name.setFontSize(12)
   const date = form.createTextField('date'); date.addToPage(p, { x: 48, y: 508, width: 300, height: 24, ...box }); date.setFontSize(12)
   const notes = form.createTextField('notes'); notes.enableMultiline(); notes.addToPage(p, { x: 48, y: 418, width: 499, height: 64, ...box }); notes.setFontSize(12)
@@ -126,7 +127,7 @@ export async function samplePdf() {
   row('Studio', 338)
   const pick = form.createDropdown('studio'); pick.addOptions(['Daylight room', 'Blackout room', 'Kitchen set']); pick.addToPage(p, { x: 48, y: 306, width: 300, height: 24, ...box })
   p.drawLine({ start: { x: 48, y: 180 }, end: { x: 280, y: 180 }, thickness: 1, color: ink })
-  p.drawText('Signature', { x: 48, y: 164, size: 10, font: f, color: soft })
+  p.drawText(tr('Signature'), { x: 48, y: 164, size: 10, font: f, color: soft })
   const q = d.addPage([595, 842])
   q.drawText('House rules', { x: 48, y: 770, size: 22, font: b, color: ink })
   ;['1. Leave the space the way you found it.', '2. No open flames, smoke machines or glitter.', '3. Load in through the rear door only.', '4. The last person out sets the alarm.']
